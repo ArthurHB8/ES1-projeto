@@ -1,2 +1,14 @@
 .venv/
-.claude/
+__pycache__/
+data/
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
