@@ -46,5 +46,32 @@ CREATE TABLE IF NOT EXISTS item_demanda (
     demanda_id INTEGER NOT NULL REFERENCES demanda(id) ON DELETE CASCADE,
     peca_id INTEGER NOT NULL REFERENCES peca(id),
     quantidade_necessaria REAL NOT NULL CHECK (quantidade_necessaria > 0),
+    quantidade_comprada REAL NOT NULL DEFAULT 0 CHECK (quantidade_comprada >= 0),
     PRIMARY KEY (demanda_id, peca_id)
+);
+
+CREATE TABLE IF NOT EXISTS fornecedor (
+    id INTEGER PRIMARY KEY,
+    razao_social TEXT NOT NULL,
+    cnpj TEXT NOT NULL UNIQUE,
+    ativo INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS pedido_compra (
+    id INTEGER PRIMARY KEY,
+    numero TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL CHECK (status IN ('RASCUNHO', 'EMITIDO', 'CANCELADO')),
+    data_emissao TEXT NOT NULL,
+    data_prevista_entrega TEXT NOT NULL,
+    observacoes TEXT,
+    demanda_id INTEGER REFERENCES demanda(id),
+    fornecedor_id INTEGER NOT NULL REFERENCES fornecedor(id),
+    usuario_id INTEGER NOT NULL REFERENCES usuario(id)
+);
+
+CREATE TABLE IF NOT EXISTS item_pedido_compra (
+    id INTEGER PRIMARY KEY,
+    pedido_compra_id INTEGER NOT NULL REFERENCES pedido_compra(id) ON DELETE CASCADE,
+    peca_id INTEGER NOT NULL REFERENCES peca(id),
+    quantidade REAL NOT NULL CHECK (quantidade > 0)
 );
