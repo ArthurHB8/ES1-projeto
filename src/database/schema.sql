@@ -75,3 +75,43 @@ CREATE TABLE IF NOT EXISTS item_pedido_compra (
     peca_id INTEGER NOT NULL REFERENCES peca(id),
     quantidade REAL NOT NULL CHECK (quantidade > 0)
 );
+
+-- === Tabelas do UC08 (PR.06 — Registrar a saída/envio da estação) ===
+
+-- contador global do número de série (RN-3: único, sequencial e nunca reutilizado)
+CREATE TABLE IF NOT EXISTS sequencia_numero_serie (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    formato TEXT NOT NULL,
+    ultimo_numero INTEGER NOT NULL DEFAULT 0 CHECK (ultimo_numero >= 0)
+);
+
+-- registro da expedição (raiz do agregado no UC08)
+CREATE TABLE IF NOT EXISTS expedicao (
+    id INTEGER PRIMARY KEY,
+    destino_final TEXT NOT NULL,
+    data_expedicao TEXT NOT NULL,
+    observacoes TEXT,
+    usuario_id INTEGER NOT NULL REFERENCES usuario(id)
+);
+
+-- máquina RB-03 pronta: nasce anônima e só ganha numero_serie UNIQUE na expedição (agregação 0..1)
+CREATE TABLE IF NOT EXISTS produto_acabado (
+    id INTEGER PRIMARY KEY,
+    identificador_interno TEXT NOT NULL UNIQUE,
+    data_montagem TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('AGUARDANDO_EXPEDICAO', 'EXPEDIDO')),
+    numero_serie TEXT UNIQUE,
+    peca_id INTEGER NOT NULL REFERENCES peca(id),
+    expedicao_id INTEGER REFERENCES expedicao(id)
+);
+
+-- histórico de entrada/saída de estoque (RN-4: saída por expedição do RB-03)
+CREATE TABLE IF NOT EXISTS movimentacao_estoque (
+    id INTEGER PRIMARY KEY,
+    data_hora TEXT NOT NULL,
+    tipo TEXT NOT NULL,
+    quantidade INTEGER NOT NULL CHECK (quantidade > 0),
+    documento_origem TEXT NOT NULL,
+    peca_id INTEGER NOT NULL REFERENCES peca(id),
+    usuario_id INTEGER NOT NULL REFERENCES usuario(id)
+);
