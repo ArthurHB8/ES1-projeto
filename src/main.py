@@ -7,19 +7,25 @@ if str(RAIZ) not in sys.path:
 
 import streamlit as st
 
+from src.controller.expedicao_controller import ExpedicaoController
 from src.controller.pedido_compra_controller import PedidoCompraController
 from src.database.connection import criar_tabelas, get_connection
 from src.model.entities.usuario import Usuario
+from src.view.expedicao_view import ExpedicaoView
 from src.view.pedido_compra_view import PedidoCompraView
 
 
 def seed_inicial() -> None:
     with get_connection() as conn:
-        if conn.execute("SELECT COUNT(*) FROM usuario").fetchone()[0] == 0:
-            conn.execute(
-                "INSERT INTO usuario (nome, login, senha, perfil) VALUES (?, ?, ?, ?)",
+        # RNG-3: garante os 3 perfis fixos no banco (sem CRUD de usuários)
+        conn.executemany(
+            "INSERT OR IGNORE INTO usuario (nome, login, senha, perfil) VALUES (?, ?, ?, ?)",
+            [
                 ("Analista de Compras", "compras", "1234", "COMPRAS"),
-            )
+                ("Operador de Produção", "producao", "1234", "PRODUCAO"),
+                ("Engenheiro de Produto", "engenharia", "1234", "ENGENHARIA"),
+            ],
+        )
 
         if conn.execute("SELECT COUNT(*) FROM fornecedor").fetchone()[0] == 0:
             conn.executemany(
@@ -39,6 +45,14 @@ def seed_inicial() -> None:
                     ("PEC-003", "Parafuso M8", "B", "CX", 10, 1),
                 ],
             )
+
+        # RNG-3: garante a estação raiz RB-03-00-C (categoria A) para o UC08
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO peca (codigo, descricao, categoria, unidade, estoque_minimo, ativa)
+            VALUES ('RB-03-00-C', 'Estação Rentbrella RB-03', 'A', 'UN', 0, 1)
+            """
+        )
 
         if conn.execute("SELECT COUNT(*) FROM revisao_bom").fetchone()[0] == 0:
             conn.execute(
@@ -65,14 +79,43 @@ def seed_inicial() -> None:
                 ],
             )
 
+        # seed do UC08: contador global de número de série (RN-3) e estações prontas anônimas no galpão
+        conn.execute(
+            "INSERT OR IGNORE INTO sequencia_numero_serie (id, formato, ultimo_numero) VALUES (1, 'RB03-{:05d}', 0)"
+        )
+        if conn.execute("SELECT COUNT(*) FROM produto_acabado").fetchone()[0] == 0:
+            rb03_id = conn.execute("SELECT id FROM peca WHERE codigo = 'RB-03-00-C'").fetchone()["id"]
+            conn.executemany(
+                """
+                INSERT INTO produto_acabado (identificador_interno, data_montagem, status, numero_serie, peca_id)
+                VALUES (?, ?, 'AGUARDANDO_EXPEDICAO', NULL, ?)
+                """,
+                [
+                    ("RB03-INT-001", "2026-03-01", rb03_id),
+                    ("RB03-INT-002", "2026-03-02", rb03_id),
+                    ("RB03-INT-003", "2026-03-03", rb03_id),
+                    ("RB03-INT-004", "2026-03-04", rb03_id),
+                    ("RB03-INT-005", "2026-03-05", rb03_id),
+                ],
+            )
 
-def render_pagina_inicial(usuario: Usuario) -> None:
+
+def render_pagina_inicial(usuario: Usuario, usuarios: list[Usuario]) -> None:
     st.title("🏢 Sistema ERP — Painel Principal")
     st.caption("Selecione uma das funcionalidades abaixo para iniciar.")
 
-    # Card com informações do usuário logado
+    # Card com informações do usuário logado + troca rápida de perfil para a apresentação (RNG-1)
     with st.container(border=True):
         st.subheader("👤 Informações do Usuário")
+        opcoes = {f"{u.nome} ({u.perfil})": u.id for u in usuarios}
+        labels = list(opcoes.keys())
+        idx_atual = next((i for i, u in enumerate(usuarios) if u.id == usuario.id), 0)
+        escolha = st.selectbox("Perfil ativo na demonstração:", options=labels, index=idx_atual)
+        if opcoes[escolha] != usuario.id:
+            st.session_state.usuario_id = opcoes[escolha]
+            st.session_state.pop("uc08_controller", None)
+            st.rerun()
+
         u1, u2, u3, u4 = st.columns(4)
         u1.metric("Nome", usuario.nome)
         u2.metric("Login", usuario.login)
@@ -94,9 +137,12 @@ def render_pagina_inicial(usuario: Usuario) -> None:
     with col2:
         with st.container(border=True):
             st.markdown("#### 🚚 Expedição")
-            st.caption("Registro de saída e envio de estações finalizadas.")
-            if st.button("Registrar a saída/envio da estação", use_container_width=True):
-                st.toast("Funcionalidade ainda não implementada.", icon="🚧")
+            st.caption("Registro de saída e envio de estações finalizadas (UC08 / PR.06).")
+            if st.button("Registrar a saída/envio da estação", type="primary", use_container_width=True):
+                st.session_state.pagina_atual = "uc08"
+                st.session_state.pop("uc08_controller", None)
+                st.session_state.uc08_etapa = "selecao"
+                st.rerun()
 
     with col3:
         with st.container(border=True):
@@ -114,10 +160,14 @@ def main():
     if "pagina_atual" not in st.session_state:
         st.session_state.pagina_atual = "home"
 
-    usuario_logado = Usuario.buscar_por_id(1)
+    usuarios = Usuario.listar_todos()
+    if "usuario_id" not in st.session_state:
+        st.session_state.usuario_id = usuarios[0].id
+
+    usuario_logado = Usuario.buscar_por_id(st.session_state.usuario_id) or usuarios[0]
 
     if st.session_state.pagina_atual == "home":
-        render_pagina_inicial(usuario_logado)
+        render_pagina_inicial(usuario_logado, usuarios)
     elif st.session_state.pagina_atual == "uc04":
         if st.button("← Voltar ao Painel Principal"):
             st.session_state.pagina_atual = "home"
@@ -127,6 +177,22 @@ def main():
         view = PedidoCompraView()
         controller = PedidoCompraController(view)
         view.render(controller, usuario_logado)
+    elif st.session_state.pagina_atual == "uc08":
+        if st.button("← Voltar ao Painel Principal"):
+            st.session_state.pagina_atual = "home"
+            st.session_state.pop("uc08_controller", None)
+            st.rerun()
+
+        # mantém o ExpedicaoController na sessão para segurar expedicao_em_andamento entre etapas 2 e 3
+        if "uc08_controller" not in st.session_state:
+            controller = ExpedicaoController(usuario_logado=usuario_logado)
+            st.session_state.uc08_controller = controller
+            view = ExpedicaoView(controller)
+            view.acessar_expedicao()
+        else:
+            view = ExpedicaoView(st.session_state.uc08_controller)
+
+        view.render()
 
 
 if __name__ == "__main__":

@@ -33,6 +33,8 @@ pip install -r requirements.txt
 streamlit run src/main.py
 ```
 
+No **Painel Principal**, use o seletor de perfil para alternar entre `COMPRAS` (**UC04**), `PRODUCAO` (**UC08**) e `ENGENHARIA` durante a demonstração.
+
 Testes:
 
 ```bash
