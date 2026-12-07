@@ -33,7 +33,9 @@ pip install -r requirements.txt
 streamlit run src/main.py
 ```
 
-No **Painel Principal**, use o seletor de perfil para alternar entre `COMPRAS` (**UC04**), `PRODUCAO` (**UC08**) e `ENGENHARIA` durante a demonstração.
+No **Painel Principal**, use o seletor de perfil para alternar entre `ENGENHARIA` (**UC02**), `COMPRAS` (**UC04**) e `PRODUCAO` (**UC08**) durante a demonstração.
+
+O banco é criado e populado na primeira execução (RNG-3). A BOM de exemplo do RB-03 usada pela UC02 é um recorte da planilha RB-03-00-C e fica em [`src/database/seed_bom.py`](src/database/seed_bom.py).
 
 Testes:
 
