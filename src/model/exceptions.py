@@ -10,6 +10,9 @@ class RegraDeNegocioException(Exception):
         super().__init__(mensagem)
         self.mensagem = mensagem
 
+    def get_message(self) -> str:
+        return self.mensagem
+
 
 # herança (generalização no diagrama): E2 também é erro de regra, mas carrega as máquinas já expedidas
 class ProdutoJaExpedidoException(RegraDeNegocioException):
