@@ -46,7 +46,9 @@ pytest
 ## Estrutura (MVC)
 
 ```
-Docs/          diagramas (DSS, classes de projeto, sequência) e modelo conceitual
+Docs/          modelo conceitual e correções do professor
+  sprint-3/    diagramas originais (DSS, classes de projeto, sequência), uma pasta por UC
+  sprint-4/    diagramas atualizados para bater com o código, uma pasta por UC
 src/
   main.py      ponto de entrada do Streamlit
   view/        telas (Streamlit)
