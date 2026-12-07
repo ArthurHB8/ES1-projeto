@@ -8,10 +8,13 @@ if str(RAIZ) not in sys.path:
 import streamlit as st
 
 from src.controller.expedicao_controller import ExpedicaoController
+from src.controller.gerar_demanda_controller import GerarDemandaController
 from src.controller.pedido_compra_controller import PedidoCompraController
 from src.database.connection import criar_tabelas, get_connection
+from src.database.seed_bom import semear_bom_rb03
 from src.model.entities.usuario import Usuario
 from src.view.expedicao_view import ExpedicaoView
+from src.view.gerar_demanda_view import GerarDemandaView
 from src.view.pedido_compra_view import PedidoCompraView
 
 
@@ -53,6 +56,9 @@ def seed_inicial() -> None:
             VALUES ('RB-03-00-C', 'Estação Rentbrella RB-03', 'A', 'UN', 0, 1)
             """
         )
+
+        # RNG-3: recorte da BOM RB-03-00-C pendurado na estação raiz (subconjuntos e peças) para o UC02
+        semear_bom_rb03(conn)
 
         if conn.execute("SELECT COUNT(*) FROM revisao_bom").fetchone()[0] == 0:
             conn.execute(
@@ -114,6 +120,7 @@ def render_pagina_inicial(usuario: Usuario, usuarios: list[Usuario]) -> None:
         if opcoes[escolha] != usuario.id:
             st.session_state.usuario_id = opcoes[escolha]
             st.session_state.pop("uc08_controller", None)
+            st.session_state.pop("uc02_controller", None)
             st.rerun()
 
         u1, u2, u3, u4 = st.columns(4)
@@ -124,7 +131,18 @@ def render_pagina_inicial(usuario: Usuario, usuarios: list[Usuario]) -> None:
 
     st.markdown("### Módulos do Sistema")
 
-    col1, col2, col3 = st.columns(3)
+    col0, col1, col2, col3 = st.columns(4)
+
+    with col0:
+        with st.container(border=True):
+            st.markdown("#### 📋 Planejamento")
+            st.caption("Relação de peças da BOM para o lote do mês (UC02 / EN.03).")
+            if st.button("Nova demanda", type="primary", use_container_width=True):
+                st.session_state.pagina_atual = "uc02"
+                st.session_state.pop("uc02_controller", None)
+                for chave in ("uc02_relacao", "uc02_salva", "uc02_erro", "uc02_observacoes"):
+                    st.session_state.pop(chave, None)
+                st.rerun()
 
     with col1:
         with st.container(border=True):
@@ -193,6 +211,21 @@ def main():
             view = ExpedicaoView(st.session_state.uc08_controller)
 
         view.render()
+    elif st.session_state.pagina_atual == "uc02":
+        if st.button("← Voltar ao Painel Principal"):
+            st.session_state.pagina_atual = "home"
+            st.session_state.pop("uc02_controller", None)
+            st.rerun()
+
+        # RNG-1 (filtro de rota, transversal e fora dos diagramas do UC02): só Engenharia gera demanda
+        if not usuario_logado.is_engenharia():
+            st.warning("Troque para o perfil **ENGENHARIA** no Painel Principal para gerar a relação de peças.")
+            return
+
+        # o controller fica na sessão para segurar a demanda_gerada entre gerarRelacao e salvarDemanda
+        if "uc02_controller" not in st.session_state:
+            st.session_state.uc02_controller = GerarDemandaController(usuario_logado=usuario_logado)
+        GerarDemandaView(st.session_state.uc02_controller).render()
 
 
 if __name__ == "__main__":
