@@ -3,6 +3,10 @@ __pycache__/
 data/
 *.csv
 
+# ferramentas locais
+.agents
+.claude
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
